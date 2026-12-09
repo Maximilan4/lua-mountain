@@ -3,12 +3,12 @@ package repository
 import (
 	"context"
 	"fmt"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"log/slog"
 	"net/http"
 )
 
-func (r *Repository) Get(eCtx echo.Context) error {
+func (r *Repository) Get(eCtx *echo.Context) error {
 	requestID := eCtx.Request().Header.Get(echo.HeaderXRequestID)
 	if requestID == "" {
 		requestID = eCtx.Response().Header().Get(echo.HeaderXRequestID)

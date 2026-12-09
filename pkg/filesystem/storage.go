@@ -5,9 +5,10 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"lua-mountain/pkg/option"
 	"os"
 	"path"
+
+	"github.com/Maximilan4/gentypes"
 )
 
 type (
@@ -25,14 +26,14 @@ type (
 	}
 )
 
-func WithStorageLogger(logger *slog.Logger) option.ErrOption[*Storage] {
+func WithStorageLogger(logger *slog.Logger) gentypes.GenericErrOption[Storage] {
 	return func(s *Storage) error {
 		s.Logger = logger
 		return nil
 	}
 }
 
-func WithStorageConfig(cfg *StorageConfig) option.ErrOption[*Storage] {
+func WithStorageConfig(cfg *StorageConfig) gentypes.GenericErrOption[Storage] {
 	return func(s *Storage) error {
 		s.Dir = cfg.Dir
 		s.Logger = cfg.Logger
@@ -40,7 +41,7 @@ func WithStorageConfig(cfg *StorageConfig) option.ErrOption[*Storage] {
 	}
 }
 
-func NewStorage(opts ...option.ErrOption[*Storage]) (s *Storage, err error) {
+func NewStorage(opts ...gentypes.GenericErrOption[Storage]) (s *Storage, err error) {
 	s = &Storage{}
 	for _, opt := range opts {
 		if err = opt(s); err != nil {

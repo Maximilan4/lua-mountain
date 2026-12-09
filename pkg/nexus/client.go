@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"lua-mountain/pkg/slogan"
 	"net/http"
 	"net/url"
 	"time"
@@ -177,11 +176,20 @@ func (hc *HTTPClient) GetRepository(ctx context.Context, name string) (*Reposito
 
 func (hc *HTTPClient) doRequest(ctx context.Context, req *http.Request) (*http.Response, error) {
 	start := time.Now()
+	addr := sanitizedURL(req.URL)
 	resp, err := hc.Do(req.WithContext(ctx))
 	if err != nil {
+		if requestErr, ok := err.(*url.Error); ok {
+			safeErr := *requestErr
+			safeErr.URL = addr
+			if errorURL, parseErr := url.Parse(requestErr.URL); parseErr == nil {
+				safeErr.URL = sanitizedURL(errorURL)
+			}
+			err = &safeErr
+		}
 		hc.logger.DebugContext(ctx, "http request error",
 			slog.String("method", req.Method),
-			slog.String("addr", req.URL.String()),
+			slog.String("addr", addr),
 			slog.String("err", err.Error()),
 			slog.Duration("dur", time.Since(start)),
 		)
@@ -190,7 +198,7 @@ func (hc *HTTPClient) doRequest(ctx context.Context, req *http.Request) (*http.R
 
 	hc.logger.DebugContext(ctx, "http request end",
 		slog.String("method", req.Method),
-		slogan.SanitizedURL("addr", req.URL),
+		slog.String("addr", addr),
 		slog.String("status", resp.Status),
 		slog.Duration("dur", time.Since(start)),
 	)
@@ -200,6 +208,12 @@ func (hc *HTTPClient) doRequest(ctx context.Context, req *http.Request) (*http.R
 	}
 
 	return resp, nil
+}
+
+func sanitizedURL(u *url.URL) string {
+	safe := *u
+	safe.User = nil
+	return safe.String()
 }
 
 func NewHTTPClient(cfg *HTTPClientConfig) (*HTTPClient, error) {

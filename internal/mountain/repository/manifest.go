@@ -3,7 +3,7 @@ package repository
 import (
 	"archive/zip"
 	"context"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"io"
 	"log/slog"
 	"lua-mountain/internal/mountain/luarocks"
@@ -22,7 +22,7 @@ var (
 )
 
 
-func (r *Repository) GetManifest(eCtx echo.Context) error {
+func (r *Repository) GetManifest(eCtx *echo.Context) error {
 	req := eCtx.Request()
 	resp := eCtx.Response()
 	requestID := req.Header.Get(echo.HeaderXRequestID)
@@ -47,7 +47,7 @@ func (r *Repository) GetManifest(eCtx echo.Context) error {
 	return nil
 }
 
-func (r *Repository) GetManifestJson(eCtx echo.Context) error {
+func (r *Repository) GetManifestJson(eCtx *echo.Context) error {
 	req := eCtx.Request()
 	resp := eCtx.Response()
 	requestID := req.Header.Get(echo.HeaderXRequestID)
@@ -67,7 +67,7 @@ func (r *Repository) GetManifestJson(eCtx echo.Context) error {
 }
 
 
-func (r *Repository) GetManifestZip(eCtx echo.Context) error {
+func (r *Repository) GetManifestZip(eCtx *echo.Context) error {
 	req := eCtx.Request()
 	resp := eCtx.Response()
 	requestID := req.Header.Get(echo.HeaderXRequestID)

@@ -53,38 +53,25 @@ func Start(ctx context.Context, args []string) error {
 
 func onBefore(c *cli.Context) error {
 	configPath := c.String("config")
-	var err error
-
-	if configPath != "" {
-		slog.Debug("loading config file", slog.String("path", configPath))
-		if err = config.Load(configPath); err != nil {
+	if configPath == "" {
+		slog.Debug("searching for config file", slog.Any("paths", config.DefaultSearchDirs))
+		var err error
+		configPath, err = config.Search(config.DefaultSearchDirs...)
+		if err != nil {
 			return err
 		}
-
-		return nil
 	}
 
-	slog.Debug("searching config file at", slog.Any("paths", config.DefaultSearchDirs))
-	var p string
-	if p, err = config.Search(config.DefaultSearchDirs...); err != nil {
+	slog.Debug("loading config file", slog.String("path", configPath))
+	if err := config.Load(configPath); err != nil {
 		return err
 	}
 
-	slog.Debug("config founded, loading", slog.String("path", p))
-
-	if err = config.Load(p); err != nil {
-		return err
+	logs := config.Get().Logs
+	if c.Bool("debug") && logs.Level > slog.LevelDebug {
+		logs.Level = slog.LevelDebug
 	}
-
-	if err = logging.Init(&config.Get().Logs); err != nil {
-		return err
-	}
-
-	if c.Bool("debug") {
-		slog.SetLogLoggerLevel(slog.LevelDebug)
-	}
-
-	return nil
+	return logging.Init(&logs)
 }
 
 func versionPrinter(ctx *cli.Context) {

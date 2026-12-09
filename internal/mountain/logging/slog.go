@@ -5,8 +5,9 @@ import (
 	"os"
 	"strings"
 
+	"github.com/Maximilan4/slogan"
+
 	"lua-mountain/internal/mountain/repository"
-	"lua-mountain/pkg/slogan"
 )
 
 type (
@@ -30,7 +31,7 @@ func Init(cfg *Config) error {
 
 	if cfg.Target == "" {
 		target = os.Stdout
-	} else if target, err = os.Open(cfg.Target); err != nil {
+	} else if target, err = os.OpenFile(cfg.Target, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600); err != nil {
 		return err
 	}
 

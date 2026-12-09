@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"lua-mountain/pkg/option"
+	"github.com/Maximilan4/gentypes"
 )
 
 const (
 	DefaultIndexUpdateInterval = time.Minute
-	maxAssetSearchRetry = 5
+	maxAssetSearchAttempts     = 6
 )
 
 type (
@@ -34,21 +34,21 @@ type (
 	}
 )
 
-func WithStorageLogger(l *slog.Logger) option.ErrOption[*Storage] {
+func WithStorageLogger(l *slog.Logger) gentypes.GenericErrOption[Storage] {
 	return func(s *Storage) error {
 		s.logger = l
 		return nil
 	}
 }
 
-func WithStorageConfig(cfg StorageConfig) option.ErrOption[*Storage] {
+func WithStorageConfig(cfg StorageConfig) gentypes.GenericErrOption[Storage] {
 	return func(s *Storage) error {
 		s.cfg = cfg
 		return nil
 	}
 }
 
-func NewStorage(ctx context.Context, client *HTTPClient, opts ...option.ErrOption[*Storage]) (*Storage, error) {
+func NewStorage(ctx context.Context, client *HTTPClient, opts ...gentypes.GenericErrOption[Storage]) (*Storage, error) {
 	s := &Storage{Client: client, Index: NewAssetIndex()}
 	var err error
 	for _, opt := range opts {
@@ -94,6 +94,7 @@ func NewStorage(ctx context.Context, client *HTTPClient, opts ...option.ErrOptio
 
 func (s *Storage) UpdateIndexOnInterval(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
 	for {
 		select {
 		case tick := <-ticker.C:
@@ -174,50 +175,57 @@ func (s *Storage) Exists(_ context.Context, filename string) error {
 	return fmt.Errorf("storage.Exists(): %s not found in index", filename)
 }
 
-// Put - saves file and content in storage
-func (s *Storage) Put(ctx context.Context, filename string, r io.Reader) (err error) {
-	err = s.Client.SaveAsset(ctx, s.cfg.RepositoryName, filename, r)
-	if err != nil {
-		err = fmt.Errorf("storage.Put() - unable to save asset: %w", err)
-		return
+// Put saves a file and adds it to the index once Nexus can find it.
+func (s *Storage) Put(ctx context.Context, filename string, r io.Reader) error {
+	filename = strings.TrimPrefix(filename, "/")
+	if err := s.Client.SaveAsset(ctx, s.cfg.RepositoryName, filename, r); err != nil {
+		return fmt.Errorf("storage.Put(): unable to save asset: %w", err)
 	}
 
-	var (
-		l *SearchList
-		delay time.Duration
-		retry int
-	)
+	for attempt := range maxAssetSearchAttempts {
+		if attempt > 0 {
+			// Nexus updates its search index asynchronously after accepting a PUT.
+			delay := 250 * time.Millisecond << (attempt - 1)
+			select {
+			case <-time.After(delay):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
 
-	for retry < maxAssetSearchRetry {
-		delay = time.Duration(float64(time.Second) * 0.1 * float64(retry))
-		time.Sleep(delay)
-		l, err = s.Client.SearchAssetByName(ctx, s.cfg.RepositoryName, filename, "")
+		asset, err := s.findUploadedAsset(ctx, filename)
 		if err != nil {
-			err = fmt.Errorf("storage.Put() - unable to search saved asset: %w", err)
-			return
+			return fmt.Errorf("storage.Put(): unable to search for saved asset: %w", err)
+		}
+		if asset != nil {
+			s.Index.Store(filename, *asset)
+			return nil
 		}
 
-		if len(l.Items) == 0 || len(l.Items[0].Assets) == 0 {
-			s.logger.DebugContext(ctx, "uploaded asset not found",
-				slog.String("asset", filename),
-				slog.Int("attempt", retry + 1),
-				slog.Duration("delay", delay),
-			)
-			retry++
-			continue
-		} else {
-			s.logger.DebugContext(ctx, "uploaded asset found",
-				slog.String("asset", filename),
-				slog.Int("attempt", retry + 1),
-				slog.Duration("delay", delay),
-			)
-			break
-		}
+		s.logger.DebugContext(ctx, "uploaded asset not found",
+			slog.String("asset", filename),
+			slog.Int("attempt", attempt+1),
+		)
 	}
 
-	asset := l.Items[0].Assets[0]
-	s.Index.Store(filename, asset)
-	return nil
+	return fmt.Errorf("storage.Put(): uploaded asset %q not found in Nexus search", filename)
+}
+
+func (s *Storage) findUploadedAsset(ctx context.Context, filename string) (*Asset, error) {
+	for _, name := range []string{"/" + filename, filename} {
+		result, err := s.Client.SearchAssetByName(ctx, s.cfg.RepositoryName, name, "")
+		if err != nil {
+			return nil, err
+		}
+		for _, item := range result.Items {
+			for _, asset := range item.Assets {
+				if strings.TrimPrefix(asset.Path, "/") == filename {
+					return &asset, nil
+				}
+			}
+		}
+	}
+	return nil, nil
 }
 
 // Delete - deletes an asset in nexus
