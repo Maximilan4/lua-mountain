@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"lua-mountain/pkg/option"
@@ -130,7 +131,8 @@ func (s *Storage) BuildIndex(ctx context.Context) error {
 		}
 
 		for _, asset := range l.Items {
-			assets[asset.Path] = asset
+			// Use the same repository-relative key as Put.
+			assets[strings.TrimPrefix(asset.Path, "/")] = asset
 		}
 
 		if l.Next == "" {
@@ -236,7 +238,7 @@ func (s *Storage) Delete(ctx context.Context, filename string) (err error) {
 	return
 }
 
-// List - returns a slice of Asset.Path
+// List returns the repository-relative paths of indexed assets.
 func (s *Storage) List(_ context.Context) ([]string, error) {
 	return s.Index.Keys(), nil
 }
