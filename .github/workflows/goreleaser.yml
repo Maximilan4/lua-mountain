@@ -58,4 +58,4 @@ jobs:
           version: ${{ env.GORELEASER_VERSION }}
           args: release --clean
         env:
-          GITHUB_TOKEN: ${{ secrets.GORELEASER_TOKEN || github.token }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
