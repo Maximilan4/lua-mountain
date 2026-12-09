@@ -3,14 +3,14 @@ package repository
 import (
 	"context"
 	"fmt"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"io"
 	"log/slog"
 	"net/http"
 	"os"
 )
 
-func (r *Repository) Put(eCtx echo.Context) error {
+func (r *Repository) Put(eCtx *echo.Context) error {
 	req := eCtx.Request()
 	if req.ContentLength <= 0 {
 		return echo.NewHTTPError(http.StatusBadRequest, "empty body not allowed")

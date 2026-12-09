@@ -2,9 +2,12 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 
+	"github.com/labstack/echo/v5"
 	"github.com/urfave/cli/v2"
 
 	"lua-mountain/internal/mountain/config"
@@ -38,9 +41,21 @@ func StartCommand() *cli.Command {
 }
 
 func startRocksServer(c *cli.Context) error {
+	return runWithShutdownSignals(c.Context, func(ctx context.Context) error {
+		return serve(ctx, c)
+	})
+}
+
+func serve(ctx context.Context, c *cli.Context) error {
 	cfg := config.Get()
 	srv := server.Init()
-	storages := storage.InitStorages(context.Background(), cfg.Storages, logging.DefaultLogger)
+	storages := storage.InitStorages(ctx, cfg.Storages, logging.DefaultLogger)
+	if err := ctx.Err(); err != nil {
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
+		return err
+	}
 	for _, repoCfg := range cfg.Repositories {
 		st, ok := storages[repoCfg.Storage]
 		if !ok {
@@ -65,8 +80,8 @@ func startRocksServer(c *cli.Context) error {
 		rGroup.DELETE("/:filename", repo.Delete, extMw)
 	}
 
-	for _, r := range srv.Routes() {
-		if r.Method == "echo_route_not_found" {
+	for _, r := range srv.Router().Routes() {
+		if r.Method == echo.RouteNotFound {
 			continue
 		}
 
@@ -94,9 +109,22 @@ func startRocksServer(c *cli.Context) error {
 		slog.String("address", bindAddress),
 	)
 
-	if err := srv.Start(bindAddress); err != nil {
-		return err
+	var shutdownErr error
+	start := echo.StartConfig{
+		Address:    bindAddress,
+		HideBanner: true,
+		HidePort:   true,
+		BeforeServeFunc: func(httpServer *http.Server) error {
+			// Retain the header deadline while allowing slow rock uploads.
+			httpServer.ReadHeaderTimeout = httpServer.ReadTimeout
+			httpServer.ReadTimeout = 0
+			return nil
+		},
+		OnShutdownError: func(err error) { shutdownErr = err },
 	}
-
-	return nil
+	err := start.Start(ctx, srv)
+	if errors.Is(err, context.Canceled) {
+		err = nil
+	}
+	return errors.Join(err, shutdownErr)
 }

@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -83,4 +86,43 @@ func TestStorageUsesRepositoryRelativeAssetPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("refresh", checkAssets)
+}
+
+func TestStoragePutFindsRawAssetWithLeadingSlash(t *testing.T) {
+	const filename = "example-1.0.0-1.rockspec"
+	var searches atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPut && r.URL.Path == "/repository/rocks/"+filename:
+			w.WriteHeader(http.StatusCreated)
+		case r.Method == http.MethodGet && r.URL.Path == "/service/rest/v1/search":
+			result := SearchList{}
+			if r.URL.Query().Get("name") == "/"+filename && searches.Add(1) > 1 {
+				result.Items = []SearchItem{{Assets: []Asset{{Path: "/" + filename, Id: "example-id"}}}}
+			}
+			if err := json.NewEncoder(w).Encode(result); err != nil {
+				t.Errorf("write Nexus response: %v", err)
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client, err := NewHTTPClient(&HTTPClientConfig{Address: server.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	storage := &Storage{
+		Client: client,
+		Index:  NewAssetIndex(),
+		logger: slog.Default(),
+		cfg:    StorageConfig{RepositoryName: "rocks"},
+	}
+	if err := storage.Put(context.Background(), filename, strings.NewReader("rockspec")); err != nil {
+		t.Fatal(err)
+	}
+	if asset := storage.Index.Get(filename); asset == nil || asset.Id != "example-id" {
+		t.Errorf("index entry for %q = %#v, want example-id", filename, asset)
+	}
 }

@@ -2,13 +2,13 @@ package repository
 
 import (
 	"context"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"log/slog"
 	"net/http"
 	"os"
 )
 
-func (r *Repository) Delete(eCtx echo.Context) error {
+func (r *Repository) Delete(eCtx *echo.Context) error {
 	req := eCtx.Request()
 	if req.ContentLength != 0 {
 		return echo.NewHTTPError(http.StatusBadRequest, "body is forbidden for DELETE request")
