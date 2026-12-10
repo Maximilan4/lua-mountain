@@ -1,4 +1,4 @@
-# Mountain
+# ⛰️ Mountain
 
 Mountain serves LuaRocks packages over HTTP. It builds the manifests LuaRocks uses to find packages and serves the corresponding rockspecs and rock files. Use it to publish packages from a local directory or a Sonatype Nexus RAW repository.
 
@@ -25,15 +25,7 @@ go build -o mountain ./cmd/mountain
 
 ## Serve packages from a directory
 
-Put your `.rockspec` and `.rock` files in `./rocks`. To try Mountain with a public package, download an `argparse` source rock. This example uses Lua 5.4 and LuaRocks.
-
-```sh
-mkdir -p rocks
-(
-  cd rocks
-  luarocks --lua-version=5.4 --only-server=https://luarocks.org download --source argparse 0.7.2-1
-)
-```
+Put your `.rockspec` and `.rock` files in `./rocks`.
 
 Save this file as `mountain.yaml` in the directory that contains the `mountain` executable.
 
@@ -66,7 +58,7 @@ Start the server from that directory.
 
 ## Find and install packages with LuaRocks
 
-Pass the Mountain repository URL to LuaRocks. Use `--only-server` to fetch the package and its dependencies from Mountain.
+Pass the Mountain repository URL to LuaRocks. Use `--only-server` to fetch the package and its dependencies from Mountain. The examples use `argparse 0.7.2-1` and Lua 5.4. Use the name and version of a rock in your repository.
 
 ```sh
 server=http://127.0.0.1:2023/rocks
